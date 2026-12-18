@@ -1,0 +1,4 @@
+material,on_hand,safety_stock,lead_time_weeks,min_order_qty
+RESIN,150,40,3,100
+METAL STRIP,800,100,2,200
+PACKAGING,60,20,1,50

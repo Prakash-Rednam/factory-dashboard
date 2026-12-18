@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machine dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:18px;background:#eef2f7;color:#0f172a;font-family:Segoe UI,Arial,sans-serif}
+.box{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin-bottom:16px;box-shadow:0 2px 8px #0f172a14;overflow-x:auto}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.company{font-size:24px;font-weight:800;color:#0072bc}
+a.btn,select,input,button{font:inherit;font-size:13px;padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;text-decoration:none}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.cards .box{margin:0;border-left:4px solid #0072bc}.cards b{display:block;font-size:28px}
+h3{margin:0 0 10px;font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid #e2e8f0}
+th{font-size:12px;text-transform:uppercase;color:#64748b}
+.good{color:#059669;font-weight:700}.warn{color:#b45309;font-weight:700}.bad{color:#dc2626;font-weight:700}
+.bar{display:grid;grid-template-columns:150px 1fr 90px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.bar i{display:block;height:16px;border-radius:4px;background:#0072bc}
+.note{background:#fef3c7;border:1px solid #f59e0b;border-radius:8px;padding:8px 12px;margin-bottom:12px}
+</style></head><body>
+<header class="box"><div><div class="company" id="company"></div><b>Welding and Molding Machine Dashboard</b></div>
+<div><input type="date" id="day"> <select id="shift"><option value="ALL">All shifts</option><option value="A">Shift A</option><option value="B">Shift B</option><option value="C">Shift C</option></select>
+<select id="type"><option value="">All machines</option><option>Welding</option><option>Molding</option></select>
+<a class="btn" id="csv1">Download machines</a> <a class="btn" id="csv2">Download stoppages</a> <a class="btn" href="/planning">Material planning</a></div></header>
+<div class="note" id="note" hidden></div>
+<div class="cards">
+<div class="box">Good parts<b id="good" class="good"></b></div><div class="box">Bad parts<b id="bad" class="bad"></b></div>
+<div class="box">Availability<b id="a"></b></div><div class="box">Performance<b id="p"></b></div>
+<div class="box">Quality<b id="q"></b></div><div class="box">OEE<b id="oee"></b></div></div>
+<div class="box"><h3>OEE by machine</h3><div id="oeeBars"></div></div>
+<div class="box"><h3>Downtime by reason (hours)</h3><div id="pareto"></div></div>
+<div class="box"><h3>Machine register</h3><table id="machines"></table></div>
+<div class="box"><h3>Stoppages (latest 50) - choose the reason if the PLC did not send one</h3><table id="stops"></table></div>
+<script>
+const $ = id => document.getElementById(id);
+function el(tag, text, cls){ const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; }
+function table(id, heads, data){
+  const t = $(id); t.textContent = "";
+  const h = t.insertRow(); heads.forEach(x => h.appendChild(el("th", x)));
+  data.forEach(cells => { const r = t.insertRow(); cells.forEach(c => {
+    const td = r.insertCell();
+    if (c instanceof Node) td.appendChild(c);
+    else if (Array.isArray(c)) { td.textContent = c[0]; td.className = c[1]; }
+    else td.textContent = c;
+  }); });
+}
+
+const pct = (a,b) => b ? 100*a/b : 0;
+function bars(id, items, unit){
+  const box = $(id); box.textContent = "";
+  const max = Math.max(...items.map(i => i[1]), unit === "%" ? 100 : 0.001);
+  items.forEach(([name, value, color]) => {
+    const row = el("div", "", "bar"), track = el("div", ""), fill = el("i", "");
+    fill.style.width = 100*value/max + "%"; if (color) fill.style.background = color;
+    track.appendChild(fill);
+    row.append(el("span", name), track, el("span", value.toFixed(unit === "%" ? 1 : 2) + unit));
+    box.appendChild(row);
+  });
+  if (!items.length) box.textContent = "No data";
+}
+async function load(){
+  if (document.activeElement && document.activeElement.classList.contains("reason")) return;
+  const q = new URLSearchParams({shift: $("shift").value});
+  if ($("day").value) q.set("day", $("day").value);
+  const res = await fetch("/api/summary?" + q);
+  if (res.status === 401) return location.reload();
+  const d = await res.json();
+  $("company").textContent = d.company;
+  if (!$("day").value) $("day").placeholder = d.day;
+  $("note").hidden = d.mode !== "sim"; $("note").textContent = "SIMULATION MODE: these are not real machine readings.";
+  $("csv1").href = "/api/export?kind=machines&" + q; $("csv2").href = "/api/export?kind=stops&" + q;
+  const type = $("type").value;
+  const list = d.machines.filter(m => !type || m.type === type);
+  const names = list.map(m => m.name);
+  const sum = k => list.reduce((s,m) => s + m[k], 0);
+  const good = sum("good"), bad = sum("bad");
+  const A = pct(sum("run_s"), sum("run_s")+sum("down_s")), P = pct(sum("ideal_s"), sum("run_s")), Q = pct(good, good+bad);
+  $("good").textContent = good.toLocaleString("en-IN"); $("bad").textContent = bad.toLocaleString("en-IN");
+  $("a").textContent = A.toFixed(1)+"%"; $("p").textContent = P.toFixed(1)+"%"; $("q").textContent = Q.toFixed(1)+"%";
+  $("oee").textContent = (A*P*Q/10000).toFixed(1)+"%";
+  bars("oeeBars", list.map(m => [m.name, m.oee, m.oee >= 70 ? "#10b981" : m.oee >= 50 ? "#3b82f6" : "#ef4444"]), "%");
+  const stops = d.stops.filter(s => names.includes(s.machine));
+  const by = {}; stops.forEach(s => by[s.reason] = (by[s.reason] || 0) + s.seconds/3600);
+  bars("pareto", Object.entries(by).sort((x,y) => y[1]-x[1]), " h");
+  table("machines", ["Machine","Type","Status","Good","Bad","Run h","Down h","Availability","Performance","Quality","OEE"],
+    list.map(m => [m.name, m.type, !m.online ? ["NO SIGNAL","warn"] : m.running ? ["RUNNING","good"] : ["STOPPED","bad"],
+      m.good, m.bad, (m.run_s/3600).toFixed(2), (m.down_s/3600).toFixed(2), m.availability+"%", m.performance+"%", m.quality+"%", m.oee+"%"]));
+  table("stops", ["Machine","Start","End","Minutes","Reason"], stops.slice(0,50).map(s => {
+    const pick = el("select", "", "reason");
+    [...new Set([s.reason, ...d.reasons])].forEach(r => pick.add(new Option(r, r)));
+    pick.value = s.reason;
+    pick.onchange = async () => {
+      await fetch("/api/reason", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({id:s.id, reason:pick.value})});
+      pick.blur(); load();
+    };
+    return [s.machine, s.start.replace("T"," "), s.end.slice(11), (s.seconds/60).toFixed(1), pick];
+  }));
+}
+["day","shift","type"].forEach(id => $(id).onchange = load);
+load(); setInterval(load, 3000);
+</script></body></html>

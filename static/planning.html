@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Material planning</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:18px;background:#eef2f7;color:#0f172a;font-family:Segoe UI,Arial,sans-serif}
+.box{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin-bottom:16px;box-shadow:0 2px 8px #0f172a14;overflow-x:auto}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.company{font-size:24px;font-weight:800;color:#0072bc}
+a.btn,select,input,button{font:inherit;font-size:13px;padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;text-decoration:none}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.cards .box{margin:0;border-left:4px solid #0072bc}.cards b{display:block;font-size:28px}
+h3{margin:0 0 10px;font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid #e2e8f0}
+th{font-size:12px;text-transform:uppercase;color:#64748b}
+.good{color:#059669;font-weight:700}.warn{color:#b45309;font-weight:700}.bad{color:#dc2626;font-weight:700}
+.bar{display:grid;grid-template-columns:150px 1fr 90px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.bar i{display:block;height:16px;border-radius:4px;background:#0072bc}
+.note{background:#fef3c7;border:1px solid #f59e0b;border-radius:8px;padding:8px 12px;margin-bottom:12px}
+</style></head><body>
+<header class="box"><div><div class="company">Material Planning</div><b>Demand forecast and shortage prediction</b></div>
+<a class="btn" href="/">Machine dashboard</a></header>
+<div class="note">Check that the files in the data folder hold your real ERP data. The files supplied with the project are made-up samples.</div>
+<div class="note" id="error" hidden></div>
+<div class="cards"><div class="box">Materials short<b id="short" class="bad"></b></div><div class="box">Below safety stock<b id="low" class="warn"></b></div><div class="box">Work orders at risk<b id="risk" class="bad"></b></div></div>
+<div class="box"><h3>Shortage alerts and reorder plan (projected stock at week end)</h3><table id="materials"></table></div>
+<div class="box"><h3>Work-order risk</h3><table id="orders"></table></div>
+<div class="box"><h3>Demand forecast (units per week)</h3><table id="demand"></table></div>
+<script>
+const $ = id => document.getElementById(id);
+function el(tag, text, cls){ const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; }
+function table(id, heads, data){
+  const t = $(id); t.textContent = "";
+  const h = t.insertRow(); heads.forEach(x => h.appendChild(el("th", x)));
+  data.forEach(cells => { const r = t.insertRow(); cells.forEach(c => {
+    const td = r.insertCell();
+    if (c instanceof Node) td.appendChild(c);
+    else if (Array.isArray(c)) { td.textContent = c[0]; td.className = c[1]; }
+    else td.textContent = c;
+  }); });
+}
+
+const colour = s => s === "OK" ? "good" : s === "LOW" ? "warn" : "bad";
+async function load(){
+  const res = await fetch("/api/planning");
+  if (res.status === 401) return location.reload();
+  const d = await res.json();
+  if (d.error) { $("error").hidden = false; $("error").textContent = d.error; return; }
+  $("short").textContent = d.materials.filter(m => m.status === "SHORTAGE").length;
+  $("low").textContent = d.materials.filter(m => m.status === "LOW").length;
+  $("risk").textContent = d.work_orders.filter(o => o.status !== "OK").length;
+  table("materials", ["Material","Status","On hand","Shortage week","Order qty","Order by", ...d.weeks],
+    d.materials.map(m => [m.material, [m.status, colour(m.status)], m.on_hand, m.shortage_week, m.order_qty || "", m.order_by,
+      ...m.projected.map(v => [v, v < 0 ? "bad" : ""])]));
+  table("orders", ["Work order","Product","Qty","Due week","Status","Missing material"],
+    d.work_orders.map(o => [o.work_order, o.product, o.qty, o.due_week, [o.status, colour(o.status)], o.missing]));
+  table("demand", ["Product", ...d.weeks], Object.entries(d.demand).map(([p, q]) => [p, ...q]));
+}
+load();
+</script></body></html>
