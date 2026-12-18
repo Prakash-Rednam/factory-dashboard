@@ -1,0 +1,17 @@
+{
+  "company": "Amphenol FCi",
+  "mode": "sim",
+  "poll_seconds": 2,
+  "shifts": {"A": [6, 14], "B": [14, 22], "C": [22, 6]},
+  "reasons": {
+    "1": "Sensor Issue", "2": "Pull Fail", "3": "Strand Out", "4": "Crack Issue",
+    "5": "Cylinder Issue", "6": "Machine Breakdown", "7": "Material Shortage",
+    "8": "People Unavailable", "9": "No Order", "10": "Mold Change"
+  },
+  "machines": [
+    {"name": "US 01", "type": "Welding", "ip": "192.168.1.10", "port": 502, "unit": 1, "address": 0, "ideal_cycle_s": 4},
+    {"name": "US 02", "type": "Welding", "ip": "192.168.1.11", "port": 502, "unit": 1, "address": 0, "ideal_cycle_s": 4},
+    {"name": "MLD 01", "type": "Molding", "ip": "192.168.1.20", "port": 502, "unit": 1, "address": 0, "ideal_cycle_s": 20},
+    {"name": "MLD 02", "type": "Molding", "ip": "192.168.1.21", "port": 502, "unit": 1, "address": 0, "ideal_cycle_s": 20}
+  ]
+}
